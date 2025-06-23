@@ -274,7 +274,7 @@ const Index = () => {
 
         {/* Footer */}
         <div className="text-center mt-16 text-slate-500">
-          <p>Built with ❤️ for the developer community</p>
+            <p><small>&copy; 2025 <a href="https://github.com/sundaram2021" target="_blank" rel="noopener">sundaram2021</a>. All rights reserved.</small></p>
         </div>
       </div>
     </div>
