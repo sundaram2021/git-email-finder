@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import { Search, Github, Mail, User, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -24,8 +23,45 @@ interface GitHubUser {
 const Index = () => {
   const [username, setUsername] = useState("");
   const [userData, setUserData] = useState<GitHubUser | null>(null);
+  const [foundEmail, setFoundEmail] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  const fetchCommitEmails = async (username: string): Promise<string | null> => {
+    try {
+      // Get user's repositories
+      const reposResponse = await fetch(`https://api.github.com/users/${username}/repos?sort=updated&per_page=10`);
+      if (!reposResponse.ok) return null;
+      
+      const repos = await reposResponse.json();
+      
+      // Try to get commits from the most recent repositories
+      for (const repo of repos.slice(0, 5)) {
+        try {
+          const commitsResponse = await fetch(`https://api.github.com/repos/${username}/${repo.name}/commits?author=${username}&per_page=10`);
+          if (!commitsResponse.ok) continue;
+          
+          const commits = await commitsResponse.json();
+          
+          // Look for commits with email addresses
+          for (const commit of commits) {
+            if (commit.commit?.author?.email && 
+                commit.commit.author.email !== 'noreply@github.com' &&
+                !commit.commit.author.email.includes('users.noreply.github.com')) {
+              return commit.commit.author.email;
+            }
+          }
+        } catch (err) {
+          continue; // Skip this repo and try the next one
+        }
+      }
+      
+      return null;
+    } catch (err) {
+      console.log('Error fetching commit emails:', err);
+      return null;
+    }
+  };
 
   const searchUser = async () => {
     if (!username.trim()) {
@@ -36,6 +72,7 @@ const Index = () => {
     setLoading(true);
     setError("");
     setUserData(null);
+    setFoundEmail(null);
 
     try {
       const response = await fetch(`https://api.github.com/users/${username.trim()}`);
@@ -50,8 +87,15 @@ const Index = () => {
       const data = await response.json();
       setUserData(data);
       
+      // If no public email, try to find it from commits
       if (!data.email) {
-        setError("Email address is not publicly available for this user");
+        console.log("No public email found, searching commit history...");
+        const commitEmail = await fetchCommitEmails(username.trim());
+        if (commitEmail) {
+          setFoundEmail(commitEmail);
+        } else {
+          setError("No email address found in profile or commit history");
+        }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "An error occurred");
@@ -83,7 +127,7 @@ const Index = () => {
           </div>
           <p className="text-slate-400 text-lg max-w-2xl mx-auto leading-relaxed">
             Discover the email address associated with any GitHub username. 
-            Simply enter a username and we'll fetch their public profile information.
+            We search both public profiles and commit history to find email addresses.
           </p>
         </div>
 
@@ -175,15 +219,15 @@ const Index = () => {
                       <Mail className="w-5 h-5 text-green-400" />
                       <span className="font-medium text-white">Email Address</span>
                     </div>
-                    {userData.email ? (
+                    {userData.email || foundEmail ? (
                       <div className="flex items-center gap-2">
-                        <span className="text-green-400 font-mono text-lg">{userData.email}</span>
+                        <span className="text-green-400 font-mono text-lg">{userData.email || foundEmail}</span>
                         <Badge variant="secondary" className="bg-green-500/20 text-green-400 border-green-500/30">
-                          Public
+                          {userData.email ? 'Public' : 'From Commits'}
                         </Badge>
                       </div>
                     ) : (
-                      <span className="text-slate-400">Not publicly available</span>
+                      <span className="text-slate-400">Not found in profile or commit history</span>
                     )}
                   </div>
 
